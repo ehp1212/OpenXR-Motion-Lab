@@ -7,8 +7,16 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 add_subdirectory(external/glfw)
 
+find_package(OpenGL REQUIRED)
+find_package(assimp REQUIRED)
+
 add_executable(openxr_motion_lab
         src/main.cpp
+
+        src/renderer/Shader.cpp
+        src/renderer/Mesh.cpp
+        src/renderer/Model.cpp
+        src/renderer/Camera.cpp
 
         external/glad/src/glad.c
 
@@ -20,10 +28,19 @@ add_executable(openxr_motion_lab
 
         external/imgui/backends/imgui_impl_glfw.cpp
         external/imgui/backends/imgui_impl_opengl3.cpp
+        src/renderer/Shader.cpp
+        src/renderer/Shader.h
+        src/renderer/Mesh.cpp
+        src/renderer/Mesh.h
+        src/renderer/Model.cpp
+        src/renderer/Model.h
+        src/renderer/Camera.cpp
+        src/renderer/Camera.h
 )
 
 target_include_directories(openxr_motion_lab
         PRIVATE
+        src
         external/glad/include
         external/glfw/include
         external/imgui
@@ -33,6 +50,8 @@ target_include_directories(openxr_motion_lab
 target_link_libraries(openxr_motion_lab
         PRIVATE
         glfw
+        OpenGL::GL
+        assimp::assimp
 )
 
 if (WIN32)
@@ -41,8 +60,6 @@ if (WIN32)
             opengl32
     )
 elseif (UNIX)
-    find_package(OpenGL REQUIRED)
-
     target_link_libraries(openxr_motion_lab
             PRIVATE
             OpenGL::GL

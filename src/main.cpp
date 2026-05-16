@@ -1,40 +1,39 @@
 #include <iostream>
+#include <memory>
 
-// GLAD는 OpenGL 함수 로더입니다.
-// 반드시 GLFW보다 먼저 include하는 것이 안전합니다.
 #include <glad/glad.h>
-
-// GLFW는 window 생성, OpenGL context 생성, 입력/이벤트 처리를 담당합니다.
 #include <GLFW/glfw3.h>
 
-// Dear ImGui core
-#include "imgui.h"
+#include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
 
-// ImGui backend: GLFW 입력 처리 + OpenGL3 렌더링
+#include "imgui.h"
 #include "imgui_impl_glfw.h"
 #include "imgui_impl_opengl3.h"
 
+#include "renderer/Shader.h"
+#include "renderer/Model.h"
+#include "renderer/Camera.h"
 
 static void GlfwErrorCallback(int error, const char* description)
 {
-    std::cerr << "[GLFW] Error " << error << ": " << description << std::endl;
+    std::cerr << "GLFW Error " << error << ": " << description << std::endl;
 }
-
 
 int main()
 {
     // ------------------------------------------------------------
-    // 1. Initialize GLFW
+    // 1. GLFW 초기화
     // ------------------------------------------------------------
 
     glfwSetErrorCallback(GlfwErrorCallback);
+
     if (!glfwInit())
     {
         std::cerr << "Failed to initialize GLFW" << std::endl;
         return -1;
     }
 
-    // OpenGL 3.3 Core Profile
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
@@ -44,7 +43,7 @@ int main()
 #endif
 
     // ------------------------------------------------------------
-    // 2. Window + OpenGL Context
+    // 2. Window + OpenGL Context 생성
     // ------------------------------------------------------------
 
     GLFWwindow* window = glfwCreateWindow(
@@ -62,17 +61,13 @@ int main()
         return -1;
     }
 
-    // Set OpenGL context to this window
     glfwMakeContextCurrent(window);
-
-    // VSync on (1 - monitor refresh rate / 0 - unlimited)
     glfwSwapInterval(1);
 
     // ------------------------------------------------------------
-    // 3. Initialize GLAD
+    // 3. GLAD 초기화
     // ------------------------------------------------------------
 
-    // Set OpenGL function address to this context, should be called after glfwMakeContextCurrent
     if (!gladLoadGLLoader(reinterpret_cast<GLADloadproc>(glfwGetProcAddress)))
     {
         std::cerr << "Failed to initialize GLAD" << std::endl;
@@ -86,33 +81,93 @@ int main()
     std::cout << "GPU Vendor: " << glGetString(GL_VENDOR) << std::endl;
     std::cout << "Renderer: " << glGetString(GL_RENDERER) << std::endl;
 
+    // 3D 렌더링용 depth test
+    glEnable(GL_DEPTH_TEST);
+
     // ------------------------------------------------------------
-    // 4. Initialize ImGui
+    // 4. Shader / Camera / Model 준비
+    // ------------------------------------------------------------
+
+    const char* vertexShaderSource = R"(
+#version 330 core
+
+layout (location = 0) in vec3 aPosition;
+layout (location = 1) in vec3 aNormal;
+layout (location = 2) in vec2 aTexCoord;
+
+uniform mat4 uModel;
+uniform mat4 uView;
+uniform mat4 uProjection;
+
+out vec3 vNormal;
+out vec3 vWorldPosition;
+
+void main()
+{
+    vec4 worldPosition = uModel * vec4(aPosition, 1.0);
+    vWorldPosition = worldPosition.xyz;
+    vNormal = mat3(transpose(inverse(uModel))) * aNormal;
+
+    gl_Position = uProjection * uView * worldPosition;
+}
+)";
+
+    const char* fragmentShaderSource = R"(
+#version 330 core
+
+in vec3 vNormal;
+in vec3 vWorldPosition;
+
+out vec4 FragColor;
+
+uniform vec3 uLightDirection;
+uniform vec3 uBaseColor;
+
+void main()
+{
+    vec3 normal = normalize(vNormal);
+    vec3 lightDir = normalize(-uLightDirection);
+
+    float diffuse = max(dot(normal, lightDir), 0.15);
+    vec3 color = uBaseColor * diffuse;
+
+    FragColor = vec4(color, 1.0);
+}
+)";
+
+    Shader modelShader(vertexShaderSource, fragmentShaderSource);
+    Camera camera;
+
+    std::unique_ptr<Model> model = std::make_unique<Model>("assets/models/sample.obj");
+
+    glm::vec3 modelPosition(0.0f, 0.0f, 0.0f);
+    glm::vec3 modelScale(1.0f, 1.0f, 1.0f);
+    glm::vec3 baseColor(0.8f, 0.75f, 0.65f);
+
+    // ------------------------------------------------------------
+    // 5. ImGui 초기화
     // ------------------------------------------------------------
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
 
     ImGuiIO& io = ImGui::GetIO();
-
-    // Keyboard navigation
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
 
-    // Basic style
     ImGui::StyleColorsDark();
 
-    // OpenGL 3.3 Core Profile - GLSL version string.
     const char* glslVersion = "#version 330";
 
     ImGui_ImplGlfw_InitForOpenGL(window, true);
     ImGui_ImplOpenGL3_Init(glslVersion);
 
     // ------------------------------------------------------------
-    // 5. Rendering state variables
+    // 6. UI / 렌더링 상태 변수
     // ------------------------------------------------------------
 
-    bool showDemoWindow = true;
+    bool showDemoWindow = false;
     bool showStatsWindow = true;
+    bool showModelWindow = true;
 
     float clearColor[4] = {
         0.10f,
@@ -122,16 +177,19 @@ int main()
     };
 
     // ------------------------------------------------------------
-    // 6. Main Loop
+    // 7. Main Loop
     // ------------------------------------------------------------
 
     while (!glfwWindowShouldClose(window))
     {
-        // OS Event.
+        // --------------------------------------------------------
+        // 7-1. 이벤트 처리
+        // --------------------------------------------------------
+
         glfwPollEvents();
 
         // --------------------------------------------------------
-        // 6-1. ImGui new frame
+        // 7-2. ImGui 새 프레임 시작
         // --------------------------------------------------------
 
         ImGui_ImplOpenGL3_NewFrame();
@@ -139,25 +197,36 @@ int main()
         ImGui::NewFrame();
 
         // --------------------------------------------------------
-        // 6-2. ImGui UI
+        // 7-3. Main Menu Bar
         // --------------------------------------------------------
 
-        /* Toolbar */
         if (ImGui::BeginMainMenuBar())
         {
             if (ImGui::BeginMenu("File"))
             {
-                if (ImGui::MenuItem("Open")) {}
-                if (ImGui::MenuItem("Save")) {}
-                if (ImGui::MenuItem("Exit")) {}
+                if (ImGui::MenuItem("Open"))
+                {
+                    std::cout << "Open clicked\n";
+                }
+
+                if (ImGui::MenuItem("Save"))
+                {
+                    std::cout << "Save clicked\n";
+                }
+
+                if (ImGui::MenuItem("Exit"))
+                {
+                    glfwSetWindowShouldClose(window, GLFW_TRUE);
+                }
 
                 ImGui::EndMenu();
             }
 
             if (ImGui::BeginMenu("View"))
             {
-                ImGui::MenuItem("Show Stats", nullptr, &showStatsWindow);
-                ImGui::MenuItem("Show Demo", nullptr, &showDemoWindow);
+                ImGui::MenuItem("Model Panel", nullptr, &showModelWindow);
+                ImGui::MenuItem("Stats Window", nullptr, &showStatsWindow);
+                ImGui::MenuItem("ImGui Demo", nullptr, &showDemoWindow);
 
                 ImGui::EndMenu();
             }
@@ -165,19 +234,22 @@ int main()
             ImGui::EndMainMenuBar();
         }
 
+        // --------------------------------------------------------
+        // 7-4. Toolbar / Main Panel
+        // --------------------------------------------------------
+
         ImGui::Begin("openxr_motion_lab");
 
-        ImGui::Text("OpenGL + GLFW + GLAD + ImGui");
+        ImGui::Text("OpenGL + GLFW + GLAD + ImGui + Assimp");
         ImGui::Separator();
 
-        ImGui::Text("Application average %.3f ms/frame (%.1f FPS)",
-                    1000.0f / io.Framerate,
-                    io.Framerate);
+        ImGui::Text(
+            "Application average %.3f ms/frame (%.1f FPS)",
+            1000.0f / io.Framerate,
+            io.Framerate
+        );
 
         ImGui::ColorEdit3("Clear Color", clearColor);
-
-        ImGui::Checkbox("Show ImGui Demo Window", &showDemoWindow);
-        ImGui::Checkbox("Show Stats Window", &showStatsWindow);
 
         if (ImGui::Button("Reset Clear Color"))
         {
@@ -187,37 +259,92 @@ int main()
             clearColor[3] = 1.00f;
         }
 
+        ImGui::SameLine();
+
+        if (ImGui::Button("Reset Model Transform"))
+        {
+            modelPosition = glm::vec3(0.0f, 0.0f, 0.0f);
+            modelScale = glm::vec3(1.0f, 1.0f, 1.0f);
+        }
+
         ImGui::End();
+
+        // --------------------------------------------------------
+        // 7-5. Model Panel
+        // --------------------------------------------------------
+
+        if (showModelWindow)
+        {
+            ImGui::Begin("Model", &showModelWindow);
+
+            ImGui::Text("Model path: assets/models/sample.obj");
+            ImGui::Text("Loaded: %s", model && model->IsLoaded() ? "true" : "false");
+
+            ImGui::Separator();
+
+            ImGui::DragFloat3("Model Position", &modelPosition.x, 0.01f);
+            ImGui::DragFloat3("Model Scale", &modelScale.x, 0.01f, 0.01f, 10.0f);
+            ImGui::ColorEdit3("Base Color", &baseColor.x);
+
+            ImGui::Separator();
+
+            glm::vec3 cameraPosition = camera.GetPosition();
+            glm::vec3 cameraTarget = camera.GetTarget();
+
+            if (ImGui::DragFloat3("Camera Position", &cameraPosition.x, 0.05f))
+            {
+                camera.SetPosition(cameraPosition);
+            }
+
+            if (ImGui::DragFloat3("Camera Target", &cameraTarget.x, 0.05f))
+            {
+                camera.SetTarget(cameraTarget);
+            }
+
+            ImGui::DragFloat("FOV", &camera.fovDegrees, 1.0f, 10.0f, 120.0f);
+
+            ImGui::End();
+        }
+
+        // --------------------------------------------------------
+        // 7-6. Stats Panel
+        // --------------------------------------------------------
+
+        if (showStatsWindow)
+        {
+            ImGui::Begin("Renderer Stats", &showStatsWindow);
+
+            ImGui::Text("FPS: %.1f", io.Framerate);
+            ImGui::Text("Frame time: %.3f ms", 1000.0f / io.Framerate);
+
+            ImGui::Separator();
+
+            ImGui::Text("Future stats:");
+            ImGui::BulletText("Draw calls");
+            ImGui::BulletText("Triangle count");
+            ImGui::BulletText("OpenXR headset pose");
+            ImGui::BulletText("Controller pose");
+            ImGui::BulletText("IK solver iterations");
+            ImGui::BulletText("Skeleton bone count");
+
+            ImGui::End();
+        }
 
         if (showDemoWindow)
         {
             ImGui::ShowDemoWindow(&showDemoWindow);
         }
 
-        if (showStatsWindow)
-        {
-            ImGui::Begin("Renderer Stats");
-            ImGui::Text("This panel will later show:");
-            ImGui::BulletText("Draw calls");
-            ImGui::BulletText("Frame time");
-            ImGui::BulletText("OpenXR headset pose");
-            ImGui::BulletText("IK solver debug values");
-            ImGui::BulletText("Skeleton bone count");
-            ImGui::End();
-        }
-
         // --------------------------------------------------------
-        // 6-3. OpenGL Rendering
+        // 7-7. OpenGL 렌더링 준비
         // --------------------------------------------------------
 
         int framebufferWidth = 0;
         int framebufferHeight = 0;
         glfwGetFramebufferSize(window, &framebufferWidth, &framebufferHeight);
 
-        // Set viewport
         glViewport(0, 0, framebufferWidth, framebufferHeight);
 
-        // Background
         glClearColor(
             clearColor[0],
             clearColor[1],
@@ -225,29 +352,53 @@ int main()
             clearColor[3]
         );
 
-        // Clear color buffer
-        // Should clear depth if used later
-        glClear(GL_COLOR_BUFFER_BIT);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
         // --------------------------------------------------------
-        // 6-4. ImGui Rendering
+        // 7-8. 3D Model 렌더링
+        // --------------------------------------------------------
+
+        float aspectRatio = 1.0f;
+
+        if (framebufferHeight > 0)
+        {
+            aspectRatio =
+                static_cast<float>(framebufferWidth) /
+                static_cast<float>(framebufferHeight);
+        }
+
+        glm::mat4 modelMatrix(1.0f);
+        modelMatrix = glm::translate(modelMatrix, modelPosition);
+        modelMatrix = glm::scale(modelMatrix, modelScale);
+
+        modelShader.Use();
+        modelShader.SetMat4("uModel", modelMatrix);
+        modelShader.SetMat4("uView", camera.GetViewMatrix());
+        modelShader.SetMat4("uProjection", camera.GetProjectionMatrix(aspectRatio));
+        modelShader.SetVec3("uLightDirection", glm::vec3(-0.4f, -1.0f, -0.3f));
+        modelShader.SetVec3("uBaseColor", baseColor);
+
+        if (model && model->IsLoaded())
+        {
+            model->Draw(modelShader);
+        }
+
+        // --------------------------------------------------------
+        // 7-9. ImGui 렌더링
         // --------------------------------------------------------
 
         ImGui::Render();
-
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 
         // --------------------------------------------------------
-        // 6-5. 화면에 표시
+        // 7-10. Buffer Swap
         // --------------------------------------------------------
 
-        // Swap back buffer and front buffer
-        // This display the result
         glfwSwapBuffers(window);
     }
 
     // ------------------------------------------------------------
-    // 7. Clear
+    // 8. 종료 처리
     // ------------------------------------------------------------
 
     ImGui_ImplOpenGL3_Shutdown();
