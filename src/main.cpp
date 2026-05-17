@@ -1,17 +1,18 @@
 #include <iostream>
 #include <memory>
+#include <array>
 
 #include <glad/glad.h>
 #include <GLFW/glfw3.h>
 
 #include <glm/glm.hpp>
-#include <glm/gtc/matrix_transform.hpp>
 
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
 #include "imgui_impl_opengl3.h"
 
-#include "renderer/Shader.h"
+#include "scene/Scene.h"
+#include "renderer/Renderer.h"
 #include "renderer/Model.h"
 #include "renderer/Camera.h"
 
@@ -23,7 +24,7 @@ static void GlfwErrorCallback(int error, const char* description)
 int main()
 {
     // ------------------------------------------------------------
-    // 1. GLFW 초기화
+    // 1. Initialize GLFW
     // ------------------------------------------------------------
 
     glfwSetErrorCallback(GlfwErrorCallback);
@@ -43,7 +44,7 @@ int main()
 #endif
 
     // ------------------------------------------------------------
-    // 2. Window + OpenGL Context 생성
+    // 2. Create window and OpenGL context
     // ------------------------------------------------------------
 
     GLFWwindow* window = glfwCreateWindow(
@@ -65,7 +66,7 @@ int main()
     glfwSwapInterval(1);
 
     // ------------------------------------------------------------
-    // 3. GLAD 초기화
+    // 3. Initialize GLAD
     // ------------------------------------------------------------
 
     if (!gladLoadGLLoader(reinterpret_cast<GLADloadproc>(glfwGetProcAddress)))
@@ -81,71 +82,26 @@ int main()
     std::cout << "GPU Vendor: " << glGetString(GL_VENDOR) << std::endl;
     std::cout << "Renderer: " << glGetString(GL_RENDERER) << std::endl;
 
-    // 3D 렌더링용 depth test
-    glEnable(GL_DEPTH_TEST);
 
     // ------------------------------------------------------------
-    // 4. Shader / Camera / Model 준비
+    // 4. Create scene, shader, and model
     // ------------------------------------------------------------
 
-    const char* vertexShaderSource = R"(
-#version 330 core
+    Renderer renderer{};
+    Scene scene{};
 
-layout (location = 0) in vec3 aPosition;
-layout (location = 1) in vec3 aNormal;
-layout (location = 2) in vec2 aTexCoord;
+    std::unique_ptr<Model> model =
+        std::make_unique<Model>("assets/models/sample.obj");
 
-uniform mat4 uModel;
-uniform mat4 uView;
-uniform mat4 uProjection;
+    ModelInstance& modelInstance = scene.AddModelInstance(model.get());
 
-out vec3 vNormal;
-out vec3 vWorldPosition;
-
-void main()
-{
-    vec4 worldPosition = uModel * vec4(aPosition, 1.0);
-    vWorldPosition = worldPosition.xyz;
-    vNormal = mat3(transpose(inverse(uModel))) * aNormal;
-
-    gl_Position = uProjection * uView * worldPosition;
-}
-)";
-
-    const char* fragmentShaderSource = R"(
-#version 330 core
-
-in vec3 vNormal;
-in vec3 vWorldPosition;
-
-out vec4 FragColor;
-
-uniform vec3 uLightDirection;
-uniform vec3 uBaseColor;
-
-void main()
-{
-    vec3 normal = normalize(vNormal);
-    vec3 lightDir = normalize(-uLightDirection);
-
-    float diffuse = max(dot(normal, lightDir), 0.15);
-    vec3 color = uBaseColor * diffuse;
-
-    FragColor = vec4(color, 1.0);
-}
-)";
-
-    Shader modelShader(vertexShaderSource, fragmentShaderSource);
-    Camera camera;
-
-    std::unique_ptr<Model> model = std::make_unique<Model>("assets/models/sample.obj");
-
-    glm::vec3 modelPosition(0.0f, 0.0f, 0.0f);
-    glm::vec3 modelScale(1.0f, 1.0f, 1.0f);
-    glm::vec3 baseColor(0.8f, 0.75f, 0.65f);
+    modelInstance.position = glm::vec3(0.0f, 0.0f, 0.0f);
+    modelInstance.rotation = glm::vec3(0.0f, 0.0f, 0.0f);
+    modelInstance.scale = glm::vec3(1.0f, 1.0f, 1.0f);
+    modelInstance.baseColor = glm::vec3(0.5f, 0.5f, 1.0f);
 
     // ------------------------------------------------------------
-    // 5. ImGui 초기화
+    // 5. Initialize ImGui
     // ------------------------------------------------------------
 
     IMGUI_CHECKVERSION();
@@ -162,14 +118,14 @@ void main()
     ImGui_ImplOpenGL3_Init(glslVersion);
 
     // ------------------------------------------------------------
-    // 6. UI / 렌더링 상태 변수
+    // 6. UI state
     // ------------------------------------------------------------
 
     bool showDemoWindow = false;
     bool showStatsWindow = true;
     bool showModelWindow = true;
 
-    float clearColor[4] = {
+    std::array<float, 4> clearColor{
         0.10f,
         0.10f,
         0.12f,
@@ -177,19 +133,19 @@ void main()
     };
 
     // ------------------------------------------------------------
-    // 7. Main Loop
+    // 7. Main loop
     // ------------------------------------------------------------
 
     while (!glfwWindowShouldClose(window))
     {
         // --------------------------------------------------------
-        // 7-1. 이벤트 처리
+        // 7-1. Poll platform events
         // --------------------------------------------------------
 
         glfwPollEvents();
 
         // --------------------------------------------------------
-        // 7-2. ImGui 새 프레임 시작
+        // 7-2. Start new ImGui frame
         // --------------------------------------------------------
 
         ImGui_ImplOpenGL3_NewFrame();
@@ -197,7 +153,7 @@ void main()
         ImGui::NewFrame();
 
         // --------------------------------------------------------
-        // 7-3. Main Menu Bar
+        // 7-3. Main menu bar
         // --------------------------------------------------------
 
         if (ImGui::BeginMainMenuBar())
@@ -235,7 +191,7 @@ void main()
         }
 
         // --------------------------------------------------------
-        // 7-4. Toolbar / Main Panel
+        // 7-4. Main control panel
         // --------------------------------------------------------
 
         ImGui::Begin("openxr_motion_lab");
@@ -249,7 +205,7 @@ void main()
             io.Framerate
         );
 
-        ImGui::ColorEdit3("Clear Color", clearColor);
+        ImGui::ColorEdit3("Clear Color", clearColor.data());
 
         if (ImGui::Button("Reset Clear Color"))
         {
@@ -263,14 +219,22 @@ void main()
 
         if (ImGui::Button("Reset Model Transform"))
         {
-            modelPosition = glm::vec3(0.0f, 0.0f, 0.0f);
-            modelScale = glm::vec3(1.0f, 1.0f, 1.0f);
+            auto& instances = scene.GetModelInstances();
+
+            if (!instances.empty())
+            {
+                ModelInstance& instance = instances[0];
+
+                instance.position = glm::vec3(0.0f, 0.0f, 0.0f);
+                instance.rotation = glm::vec3(0.0f, 0.0f, 0.0f);
+                instance.scale = glm::vec3(1.0f, 1.0f, 1.0f);
+            }
         }
 
         ImGui::End();
 
         // --------------------------------------------------------
-        // 7-5. Model Panel
+        // 7-5. Model panel
         // --------------------------------------------------------
 
         if (showModelWindow)
@@ -282,32 +246,59 @@ void main()
 
             ImGui::Separator();
 
-            ImGui::DragFloat3("Model Position", &modelPosition.x, 0.01f);
-            ImGui::DragFloat3("Model Scale", &modelScale.x, 0.01f, 0.01f, 10.0f);
-            ImGui::ColorEdit3("Base Color", &baseColor.x);
+            auto& instances = scene.GetModelInstances();
+
+            if (!instances.empty())
+            {
+                for (std::size_t i = 0; i < instances.size(); ++i)
+                {
+                    ModelInstance& instance = instances[i];
+
+                    ImGui::PushID(static_cast<int>(i));
+
+                    if (ImGui::TreeNode("Model Instance"))
+                    {
+                        ImGui::DragFloat3("Position", &instance.position.x, 0.01f);
+                        ImGui::DragFloat3("Rotation", &instance.rotation.x, 0.5f);
+                        ImGui::DragFloat3("Scale", &instance.scale.x, 0.01f, 0.01f, 10.0f);
+                        ImGui::ColorEdit3("Base Color", &instance.baseColor.x);
+
+                        ImGui::TreePop();
+                    }
+
+                    ImGui::PopID();
+                }
+            }
 
             ImGui::Separator();
 
-            glm::vec3 cameraPosition = camera.GetPosition();
-            glm::vec3 cameraTarget = camera.GetTarget();
+            Camera& sceneCamera = scene.GetCamera();
+
+            glm::vec3 cameraPosition = sceneCamera.GetPosition();
+            glm::vec3 cameraTarget = sceneCamera.GetTarget();
 
             if (ImGui::DragFloat3("Camera Position", &cameraPosition.x, 0.05f))
             {
-                camera.SetPosition(cameraPosition);
+                sceneCamera.SetPosition(cameraPosition);
             }
 
             if (ImGui::DragFloat3("Camera Target", &cameraTarget.x, 0.05f))
             {
-                camera.SetTarget(cameraTarget);
+                sceneCamera.SetTarget(cameraTarget);
             }
 
-            ImGui::DragFloat("FOV", &camera.fovDegrees, 1.0f, 10.0f, 120.0f);
+            ImGui::DragFloat("FOV", &sceneCamera.fovDegrees, 1.0f, 10.0f, 120.0f);
+
+            ImGui::Separator();
+
+            glm::vec3& lightDirection = scene.GetLightDirection();
+            ImGui::DragFloat3("Light Direction", &lightDirection.x, 0.01f);
 
             ImGui::End();
         }
 
         // --------------------------------------------------------
-        // 7-6. Stats Panel
+        // 7-6. Stats panel
         // --------------------------------------------------------
 
         if (showStatsWindow)
@@ -336,69 +327,31 @@ void main()
         }
 
         // --------------------------------------------------------
-        // 7-7. OpenGL 렌더링 준비
+        // 7-7. Render scene
         // --------------------------------------------------------
 
         int framebufferWidth = 0;
         int framebufferHeight = 0;
         glfwGetFramebufferSize(window, &framebufferWidth, &framebufferHeight);
 
-        glViewport(0, 0, framebufferWidth, framebufferHeight);
-
-        glClearColor(
-            clearColor[0],
-            clearColor[1],
-            clearColor[2],
-            clearColor[3]
-        );
-
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        renderer.Render(scene, framebufferWidth, framebufferHeight, clearColor);
 
         // --------------------------------------------------------
-        // 7-8. 3D Model 렌더링
-        // --------------------------------------------------------
-
-        float aspectRatio = 1.0f;
-
-        if (framebufferHeight > 0)
-        {
-            aspectRatio =
-                static_cast<float>(framebufferWidth) /
-                static_cast<float>(framebufferHeight);
-        }
-
-        glm::mat4 modelMatrix(1.0f);
-        modelMatrix = glm::translate(modelMatrix, modelPosition);
-        modelMatrix = glm::scale(modelMatrix, modelScale);
-
-        modelShader.Use();
-        modelShader.SetMat4("uModel", modelMatrix);
-        modelShader.SetMat4("uView", camera.GetViewMatrix());
-        modelShader.SetMat4("uProjection", camera.GetProjectionMatrix(aspectRatio));
-        modelShader.SetVec3("uLightDirection", glm::vec3(-0.4f, -1.0f, -0.3f));
-        modelShader.SetVec3("uBaseColor", baseColor);
-
-        if (model && model->IsLoaded())
-        {
-            model->Draw(modelShader);
-        }
-
-        // --------------------------------------------------------
-        // 7-9. ImGui 렌더링
+        // 7-9. Render ImGui
         // --------------------------------------------------------
 
         ImGui::Render();
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 
         // --------------------------------------------------------
-        // 7-10. Buffer Swap
+        // 7-10. Present frame
         // --------------------------------------------------------
 
         glfwSwapBuffers(window);
     }
 
     // ------------------------------------------------------------
-    // 8. 종료 처리
+    // 8. Shutdown
     // ------------------------------------------------------------
 
     ImGui_ImplOpenGL3_Shutdown();

@@ -4,6 +4,11 @@
 #include <glad/glad.h>
 #include <glm/gtc/type_ptr.hpp>
 
+Shader::Shader()
+    : Shader(DefaultShaderSource::BasicModelVertex, DefaultShaderSource::BasicModelFragment)
+{
+}
+
 Shader::Shader(const char* vertexSource, const char* fragmentSource)
 {
     unsigned int vertexShader = CompileShader(GL_VERTEX_SHADER, vertexSource);

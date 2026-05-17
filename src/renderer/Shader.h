@@ -2,10 +2,12 @@
 
 #include <string>
 #include <glm/glm.hpp>
+#include "renderer/DefaultShaderSource.h"
 
 class Shader
 {
 public:
+    Shader();
     Shader(const char* vertexSource, const char* fragmentSource);
     ~Shader();
 

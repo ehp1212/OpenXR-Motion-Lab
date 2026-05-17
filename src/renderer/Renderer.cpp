@@ -1,0 +1,92 @@
+#include "Renderer.h"
+
+#include <glad/glad.h>
+#include <glm/gtc/matrix_transform.hpp>
+
+#include "scene/Scene.h"
+#include "scene/ModelInstance.h"
+#include "renderer/Model.h"
+#include "renderer/Camera.h"
+
+Renderer::Renderer() {
+    glEnable(GL_DEPTH_TEST);
+}
+
+void Renderer::Render(
+    const Scene& scene,
+            int framebufferWidth,
+            int framebufferHeight,
+            const std::array<float, 4>& clearColor
+            )
+{
+    glViewport(0, 0, framebufferWidth, framebufferHeight);
+
+    glClearColor(
+        clearColor[0],
+        clearColor[1],
+        clearColor[2],
+        clearColor[3]
+    );
+
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+    float aspectRatio = 1.0f;
+
+
+    if (framebufferHeight > 0)
+    {
+        aspectRatio =
+            static_cast<float>(framebufferWidth) /
+            static_cast<float>(framebufferHeight);
+    }
+
+    const Camera& camera = scene.GetCamera();
+
+    modelShader_.Use();
+    modelShader_.SetMat4("uView", camera.GetViewMatrix());
+    modelShader_.SetMat4("uProjection", camera.GetProjectionMatrix(aspectRatio));
+    modelShader_.SetVec3("uLightDirection", scene.GetLightDirection());
+
+    for (const ModelInstance& instance : scene.GetModelInstances())
+    {
+        if (!instance.model || !instance.model->IsLoaded())
+        {
+            continue;
+        }
+
+        const glm::mat4 modelMatrix = BuildModelMatrix(instance);
+
+        modelShader_.SetMat4("uModel", modelMatrix);
+        modelShader_.SetVec3("uBaseColor", instance.baseColor);
+
+        instance.model->Draw(modelShader_);
+    }
+}
+
+glm::mat4 Renderer::BuildModelMatrix(const ModelInstance& instance) {
+    glm::mat4 modelMatrix(1.0f);
+
+    modelMatrix = glm::translate(modelMatrix, instance.position);
+
+    modelMatrix = glm::rotate(
+        modelMatrix,
+        glm::radians(instance.rotation.x),
+        glm::vec3(1.0f, 0.0f, 0.0f)
+    );
+
+    modelMatrix = glm::rotate(
+        modelMatrix,
+        glm::radians(instance.rotation.y),
+        glm::vec3(0.0f, 1.0f, 0.0f)
+    );
+
+    modelMatrix = glm::rotate(
+        modelMatrix,
+        glm::radians(instance.rotation.z),
+        glm::vec3(0.0f, 0.0f, 1.0f)
+    );
+
+    modelMatrix = glm::scale(modelMatrix, instance.scale);
+
+    return modelMatrix;
+}

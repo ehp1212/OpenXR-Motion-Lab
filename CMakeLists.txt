@@ -12,12 +12,6 @@ find_package(assimp REQUIRED)
 
 add_executable(openxr_motion_lab
         src/main.cpp
-
-        src/renderer/Shader.cpp
-        src/renderer/Mesh.cpp
-        src/renderer/Model.cpp
-        src/renderer/Camera.cpp
-
         external/glad/src/glad.c
 
         external/imgui/imgui.cpp
@@ -28,6 +22,7 @@ add_executable(openxr_motion_lab
 
         external/imgui/backends/imgui_impl_glfw.cpp
         external/imgui/backends/imgui_impl_opengl3.cpp
+
         src/renderer/Shader.cpp
         src/renderer/Shader.h
         src/renderer/Mesh.cpp
@@ -36,6 +31,12 @@ add_executable(openxr_motion_lab
         src/renderer/Model.h
         src/renderer/Camera.cpp
         src/renderer/Camera.h
+        src/renderer/DefaultShaderSource.h
+        src/scene/Scene.cpp
+        src/scene/Scene.h
+        src/scene/ModelInstance.h
+        src/renderer/Renderer.cpp
+        src/renderer/Renderer.h
 )
 
 target_include_directories(openxr_motion_lab
