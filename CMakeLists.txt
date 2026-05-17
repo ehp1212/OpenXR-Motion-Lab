@@ -23,6 +23,8 @@ add_executable(openxr_motion_lab
         external/imgui/backends/imgui_impl_glfw.cpp
         external/imgui/backends/imgui_impl_opengl3.cpp
 
+        external/ImGuizmo/ImGuizmo.cpp
+
         src/renderer/Shader.cpp
         src/renderer/Shader.h
         src/renderer/Mesh.cpp
@@ -51,6 +53,7 @@ target_include_directories(openxr_motion_lab
         external/glfw/include
         external/imgui
         external/imgui/backends
+        external/ImGuizmo
 )
 
 target_link_libraries(openxr_motion_lab

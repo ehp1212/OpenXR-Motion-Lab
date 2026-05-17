@@ -33,3 +33,41 @@ ModelInstance &Scene::AddModelInstance(Model *model) {
     modelInstances_.push_back(instance);
     return modelInstances_.back();
 }
+
+int Scene::GetSelectedModelInstanceIndex() const
+{
+    return selectedModelInstanceIndex_;
+}
+
+void Scene::SetSelectedModelInstanceIndex(int index)
+{
+    if (index < 0 || index >= static_cast<int>(modelInstances_.size()))
+    {
+        selectedModelInstanceIndex_ = -1;
+        return;
+    }
+
+    selectedModelInstanceIndex_ = index;
+}
+
+ModelInstance* Scene::GetSelectedModelInstance()
+{
+    if (selectedModelInstanceIndex_ < 0 ||
+        selectedModelInstanceIndex_ >= static_cast<int>(modelInstances_.size()))
+    {
+        return nullptr;
+    }
+
+    return &modelInstances_[selectedModelInstanceIndex_];
+}
+
+const ModelInstance* Scene::GetSelectedModelInstance() const
+{
+    if (selectedModelInstanceIndex_ < 0 ||
+        selectedModelInstanceIndex_ >= static_cast<int>(modelInstances_.size()))
+    {
+        return nullptr;
+    }
+
+    return &modelInstances_[selectedModelInstanceIndex_];
+}
