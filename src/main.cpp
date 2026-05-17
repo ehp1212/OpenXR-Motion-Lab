@@ -9,6 +9,9 @@
 #include <glm/gtc/type_ptr.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <glm/gtc/quaternion.hpp>
+#include <glm/gtx/quaternion.hpp>
+
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
 #include "imgui_impl_opengl3.h"
@@ -31,31 +34,16 @@ static void GlfwErrorCallback(int error, const char* description)
 
 static glm::mat4 BuildTransformMatrix(const ModelInstance& instance)
 {
-    glm::mat4 matrix(1.0f);
+    const glm::mat4 translationMatrix =
+        glm::translate(glm::mat4(1.0f), instance.position);
 
-    matrix = glm::translate(matrix, instance.position);
+    const glm::mat4 rotationMatrix =
+        glm::toMat4(instance.rotation);
 
-    matrix = glm::rotate(
-        matrix,
-        glm::radians(instance.rotation.x),
-        glm::vec3(1.0f, 0.0f, 0.0f)
-    );
+    const glm::mat4 scaleMatrix =
+        glm::scale(glm::mat4(1.0f), instance.scale);
 
-    matrix = glm::rotate(
-        matrix,
-        glm::radians(instance.rotation.y),
-        glm::vec3(0.0f, 1.0f, 0.0f)
-    );
-
-    matrix = glm::rotate(
-        matrix,
-        glm::radians(instance.rotation.z),
-        glm::vec3(0.0f, 0.0f, 1.0f)
-    );
-
-    matrix = glm::scale(matrix, instance.scale);
-
-    return matrix;
+    return translationMatrix * rotationMatrix * scaleMatrix;
 }
 
 static void DrawSelectedModelGuizmo(
@@ -106,18 +94,18 @@ static void DrawSelectedModelGuizmo(
     if (ImGuizmo::IsUsing())
     {
         glm::vec3 translation;
-        glm::vec3 rotation;
+        glm::vec3 eulerRotationDegrees;
         glm::vec3 scale;
 
         ImGuizmo::DecomposeMatrixToComponents(
             glm::value_ptr(modelMatrix),
             glm::value_ptr(translation),
-            glm::value_ptr(rotation),
+            glm::value_ptr(eulerRotationDegrees),
             glm::value_ptr(scale)
         );
 
         selectedInstance->position = translation;
-        selectedInstance->rotation = rotation;
+        selectedInstance->rotation = glm::quat(glm::radians(eulerRotationDegrees));
         selectedInstance->scale = scale;
     }
 }

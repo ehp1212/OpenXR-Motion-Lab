@@ -3,6 +3,8 @@
 #include <string>
 
 #include <GLFW/glfw3.h>
+#include <glm/gtc/quaternion.hpp>
+#include <glm/gtx/quaternion.hpp>
 
 #include "imgui.h"
 
@@ -161,7 +163,7 @@ void EditorUI::DrawRightPanel(
             if (ModelInstance* selected = scene.GetSelectedModelInstance())
             {
                 selected->position = glm::vec3(0.0f);
-                selected->rotation = glm::vec3(0.0f);
+                selected->rotation = glm::identity<glm::quat>();
                 selected->scale = glm::vec3(1.0f);
             }
         }
@@ -225,9 +227,14 @@ void EditorUI::DrawInspector(Scene& scene)
         ImGui::Text("No model instance selected.");
         return;
     }
+    glm::vec3 eulerDegrees = glm::degrees(glm::eulerAngles(selectedInstance->rotation));
 
     ImGui::DragFloat3("Position", &selectedInstance->position.x, 0.01f);
-    ImGui::DragFloat3("Rotation", &selectedInstance->rotation.x, 0.5f);
+    if (ImGui::DragFloat3("Rotation", &eulerDegrees.x, 0.5f))
+    {
+        selectedInstance->rotation = glm::quat(glm::radians(eulerDegrees));
+    }
+
     ImGui::DragFloat3("Scale", &selectedInstance->scale.x, 0.01f, 0.01f, 10.0f);
     ImGui::ColorEdit3("Base Color", &selectedInstance->baseColor.x);
 }

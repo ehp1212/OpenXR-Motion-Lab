@@ -3,6 +3,9 @@
 #include <glad/glad.h>
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <glm/gtc/quaternion.hpp>
+#include <glm/gtx/quaternion.hpp>
+
 #include "scene/Scene.h"
 #include "scene/ModelInstance.h"
 #include "renderer/Model.h"
@@ -120,30 +123,16 @@ void Renderer::Render(
     );
 }
 
-glm::mat4 Renderer::BuildModelMatrix(const ModelInstance& instance) {
-    glm::mat4 modelMatrix(1.0f);
+glm::mat4 Renderer::BuildModelMatrix(const ModelInstance& instance)
+{
+    const glm::mat4 translationMatrix =
+        glm::translate(glm::mat4(1.0f), instance.position);
 
-    modelMatrix = glm::translate(modelMatrix, instance.position);
+    const glm::mat4 rotationMatrix =
+        glm::toMat4(instance.rotation);
 
-    modelMatrix = glm::rotate(
-        modelMatrix,
-        glm::radians(instance.rotation.x),
-        glm::vec3(1.0f, 0.0f, 0.0f)
-    );
+    const glm::mat4 scaleMatrix =
+        glm::scale(glm::mat4(1.0f), instance.scale);
 
-    modelMatrix = glm::rotate(
-        modelMatrix,
-        glm::radians(instance.rotation.y),
-        glm::vec3(0.0f, 1.0f, 0.0f)
-    );
-
-    modelMatrix = glm::rotate(
-        modelMatrix,
-        glm::radians(instance.rotation.z),
-        glm::vec3(0.0f, 0.0f, 1.0f)
-    );
-
-    modelMatrix = glm::scale(modelMatrix, instance.scale);
-
-    return modelMatrix;
+    return translationMatrix * rotationMatrix * scaleMatrix;
 }
