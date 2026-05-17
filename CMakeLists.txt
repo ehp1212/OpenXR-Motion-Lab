@@ -32,11 +32,16 @@ add_executable(openxr_motion_lab
         src/renderer/Camera.cpp
         src/renderer/Camera.h
         src/renderer/DefaultShaderSource.h
+        src/renderer/Renderer.cpp
+        src/renderer/Renderer.h
+
         src/scene/Scene.cpp
         src/scene/Scene.h
         src/scene/ModelInstance.h
-        src/renderer/Renderer.cpp
-        src/renderer/Renderer.h
+        src/scene/CameraController.cpp
+
+        src/editor/EditorPrimitiveRenderer.cpp
+        src/editor/EditorPrimitiveRenderer.h
 )
 
 target_include_directories(openxr_motion_lab

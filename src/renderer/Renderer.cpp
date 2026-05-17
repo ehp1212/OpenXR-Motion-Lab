@@ -12,6 +12,16 @@ Renderer::Renderer() {
     glEnable(GL_DEPTH_TEST);
 }
 
+EditorPrimitiveSettings& Renderer::GetEditorPrimitiveSettings()
+{
+    return editorPrimitiveSettings_;
+}
+
+const EditorPrimitiveSettings& Renderer::GetEditorPrimitiveSettings() const
+{
+    return editorPrimitiveSettings_;
+}
+
 void Renderer::Render(
     const Scene& scene,
             int framebufferWidth,
@@ -61,6 +71,47 @@ void Renderer::Render(
 
         instance.model->Draw(modelShader_);
     }
+
+    // ----------------------------------------
+    // Add editor-only visual helpers here.
+    // ----------------------------------------
+
+    editorPrimitiveRenderer_.Clear();
+
+    const EditorPrimitiveSettings& settings = editorPrimitiveSettings_;
+
+    if (settings.showGrid)
+    {
+        if (settings.infiniteGrid)
+        {
+            editorPrimitiveRenderer_.DrawInfiniteGrid(
+                scene.GetCamera().GetPosition(),
+                settings.gridHalfSize,
+                settings.gridSpacing
+            );
+        }
+        else
+        {
+            editorPrimitiveRenderer_.DrawGrid(
+                settings.gridHalfSize,
+                settings.gridSpacing
+            );
+        }
+    }
+
+    if (settings.showAxis)
+    {
+        editorPrimitiveRenderer_.DrawAxis(
+            settings.axisLength,
+            settings.axisLineWidth
+        );
+    }
+
+    editorPrimitiveRenderer_.Render(
+        scene.GetCamera(),
+        framebufferWidth,
+        framebufferHeight
+    );
 }
 
 glm::mat4 Renderer::BuildModelMatrix(const ModelInstance& instance) {

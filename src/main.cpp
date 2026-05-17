@@ -15,6 +15,7 @@
 #include "renderer/Renderer.h"
 #include "renderer/Model.h"
 #include "renderer/Camera.h"
+#include "scene/CameraController.h"
 
 static void GlfwErrorCallback(int error, const char* description)
 {
@@ -89,6 +90,7 @@ int main()
 
     Renderer renderer{};
     Scene scene{};
+    CameraController cameraController{};
 
     std::unique_ptr<Model> model =
         std::make_unique<Model>("assets/models/sample.obj");
@@ -132,6 +134,8 @@ int main()
         1.00f
     };
 
+    double lastTime = glfwGetTime();
+
     // ------------------------------------------------------------
     // 7. Main loop
     // ------------------------------------------------------------
@@ -143,6 +147,12 @@ int main()
         // --------------------------------------------------------
 
         glfwPollEvents();
+
+        double currentTime = glfwGetTime();
+        auto deltaTime = static_cast<float>(currentTime - lastTime);
+        lastTime = currentTime;
+
+        cameraController.Update(window, scene.GetCamera(), deltaTime);
 
         // --------------------------------------------------------
         // 7-2. Start new ImGui frame
@@ -198,6 +208,10 @@ int main()
 
         ImGui::Text("OpenGL + GLFW + GLAD + ImGui + Assimp");
         ImGui::Separator();
+        ImGui::Text("Editor Camera Controls:");
+        ImGui::BulletText("Hold Right Mouse Button to look around");
+        ImGui::BulletText("WASD to move");
+        ImGui::BulletText("Q / E to move down / up");
 
         ImGui::Text(
             "Application average %.3f ms/frame (%.1f FPS)",
@@ -327,7 +341,28 @@ int main()
         }
 
         // --------------------------------------------------------
-        // 7-7. Render scene
+        // 7-7. Editor stats
+        // --------------------------------------------------------
+
+        ImGui::Begin("Editor Visuals");
+
+        EditorPrimitiveSettings& editorSettings = renderer.GetEditorPrimitiveSettings();
+
+        ImGui::Checkbox("Show Grid", &editorSettings.showGrid);
+        ImGui::Checkbox("Infinite Grid", &editorSettings.infiniteGrid);
+        ImGui::DragFloat("Grid Half Size", &editorSettings.gridHalfSize, 1.0f, 1.0f, 500.0f);
+        ImGui::DragFloat("Grid Spacing", &editorSettings.gridSpacing, 0.1f, 0.1f, 10.0f);
+
+        ImGui::Separator();
+
+        ImGui::Checkbox("Show Axis", &editorSettings.showAxis);
+        ImGui::DragFloat("Axis Length", &editorSettings.axisLength, 0.1f, 0.1f, 100.0f);
+        ImGui::DragFloat("Axis Line Width", &editorSettings.axisLineWidth, 0.1f, 1.0f, 10.0f);
+
+        ImGui::End();
+
+        // --------------------------------------------------------
+        // 7-8. Render scene
         // --------------------------------------------------------
 
         int framebufferWidth = 0;

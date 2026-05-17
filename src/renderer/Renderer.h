@@ -4,11 +4,13 @@
 #include <glm/glm.hpp>
 
 #include "renderer/Shader.h"
+#include "editor/EditorPrimitiveRenderer.h"
 
 class Scene;
 struct ModelInstance;
 
-class Renderer {
+class Renderer
+{
 public:
     Renderer();
 
@@ -22,9 +24,13 @@ public:
         const std::array<float, 4>& clearColor
     );
 
+    EditorPrimitiveSettings& GetEditorPrimitiveSettings();
+    const EditorPrimitiveSettings& GetEditorPrimitiveSettings() const;
+
 private:
     Shader modelShader_{};
+    EditorPrimitiveRenderer editorPrimitiveRenderer_{};
+    EditorPrimitiveSettings editorPrimitiveSettings_{};
 
     static glm::mat4 BuildModelMatrix(const ModelInstance& instance);
 };
-
