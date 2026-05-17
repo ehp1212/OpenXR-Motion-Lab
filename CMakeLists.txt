@@ -44,6 +44,8 @@ add_executable(openxr_motion_lab
 
         src/editor/EditorPrimitiveRenderer.cpp
         src/editor/EditorPrimitiveRenderer.h
+        src/editor/EditorUI.cpp
+        src/editor/EditorUI.h
 )
 
 target_include_directories(openxr_motion_lab

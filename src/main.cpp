@@ -1,7 +1,6 @@
 #include <iostream>
 #include <memory>
 #include <array>
-#include <string>
 
 #include <glad/glad.h>
 #include <GLFW/glfw3.h>
@@ -17,10 +16,13 @@
 #include "ImGuizmo.h"
 
 #include "scene/Scene.h"
+#include "scene/CameraController.h"
+
 #include "renderer/Renderer.h"
 #include "renderer/Model.h"
 #include "renderer/Camera.h"
-#include "scene/CameraController.h"
+
+#include "editor/EditorUI.h"
 
 static void GlfwErrorCallback(int error, const char* description)
 {
@@ -56,89 +58,9 @@ static glm::mat4 BuildTransformMatrix(const ModelInstance& instance)
     return matrix;
 }
 
-static void DrawSceneHierarchy(Scene& scene)
-{
-    ImGui::Begin("Scene Hierarchy");
-
-    auto& instances = scene.GetModelInstances();
-
-    for (int i = 0; i < static_cast<int>(instances.size()); ++i)
-    {
-        const bool selected = scene.GetSelectedModelInstanceIndex() == i;
-        const std::string label = "Model Instance " + std::to_string(i);
-
-        if (ImGui::Selectable(label.c_str(), selected))
-        {
-            scene.SetSelectedModelInstanceIndex(i);
-        }
-    }
-
-    ImGui::End();
-}
-
-static void DrawInspector(Scene& scene)
-{
-    ImGui::Begin("Inspector");
-
-    ModelInstance* selectedInstance = scene.GetSelectedModelInstance();
-
-    if (selectedInstance)
-    {
-        ImGui::Text("Selected Model Instance");
-        ImGui::Separator();
-
-        ImGui::DragFloat3("Position", &selectedInstance->position.x, 0.01f);
-        ImGui::DragFloat3("Rotation", &selectedInstance->rotation.x, 0.5f);
-        ImGui::DragFloat3("Scale", &selectedInstance->scale.x, 0.01f, 0.01f, 10.0f);
-        ImGui::ColorEdit3("Base Color", &selectedInstance->baseColor.x);
-    }
-    else
-    {
-        ImGui::Text("No model instance selected.");
-    }
-
-    ImGui::End();
-}
-
-static void DrawGizmoSettings(
-    ImGuizmo::OPERATION& currentOperation,
-    ImGuizmo::MODE& currentMode
-)
-{
-    ImGui::Begin("Gizmo");
-
-    if (ImGui::RadioButton("Translate", currentOperation == ImGuizmo::TRANSLATE))
-    {
-        currentOperation = ImGuizmo::TRANSLATE;
-    }
-
-    if (ImGui::RadioButton("Rotate", currentOperation == ImGuizmo::ROTATE))
-    {
-        currentOperation = ImGuizmo::ROTATE;
-    }
-
-    if (ImGui::RadioButton("Scale", currentOperation == ImGuizmo::SCALE))
-    {
-        currentOperation = ImGuizmo::SCALE;
-    }
-
-    ImGui::Separator();
-
-    if (ImGui::RadioButton("Local", currentMode == ImGuizmo::LOCAL))
-    {
-        currentMode = ImGuizmo::LOCAL;
-    }
-
-    if (ImGui::RadioButton("World", currentMode == ImGuizmo::WORLD))
-    {
-        currentMode = ImGuizmo::WORLD;
-    }
-
-    ImGui::End();
-}
-
 static void DrawSelectedModelGuizmo(
     Scene& scene,
+    const EditorViewport& viewport,
     ImGuizmo::OPERATION currentOperation,
     ImGuizmo::MODE currentMode
 )
@@ -150,32 +72,27 @@ static void DrawSelectedModelGuizmo(
         return;
     }
 
-    ImGuiIO& io = ImGui::GetIO();
-
-    if (io.DisplaySize.x <= 0.0f || io.DisplaySize.y <= 0.0f)
+    if (viewport.imguiWidth <= 0.0f || viewport.imguiHeight <= 0.0f)
     {
         return;
     }
 
     Camera& camera = scene.GetCamera();
 
-    const float aspectRatio = io.DisplaySize.x / io.DisplaySize.y;
+    const float aspectRatio = viewport.imguiWidth / viewport.imguiHeight;
 
     glm::mat4 view = camera.GetViewMatrix();
     glm::mat4 projection = camera.GetProjectionMatrix(aspectRatio);
     glm::mat4 modelMatrix = BuildTransformMatrix(*selectedInstance);
 
     ImGuizmo::SetOrthographic(false);
-
-    // Draw the gizmo on top of the full application window.
     ImGuizmo::SetDrawlist(ImGui::GetForegroundDrawList());
 
-    // ImGuizmo uses ImGui screen coordinates, not raw OpenGL framebuffer coordinates.
     ImGuizmo::SetRect(
-        0.0f,
-        0.0f,
-        io.DisplaySize.x,
-        io.DisplaySize.y
+        viewport.imguiX,
+        viewport.imguiY,
+        viewport.imguiWidth,
+        viewport.imguiHeight
     );
 
     ImGuizmo::Manipulate(
@@ -267,12 +184,13 @@ int main()
     std::cout << "Renderer: " << glGetString(GL_RENDERER) << std::endl;
 
     // ------------------------------------------------------------
-    // 4. Create scene, renderer, camera controller, and model
+    // 4. Create core systems and scene
     // ------------------------------------------------------------
 
     Renderer renderer{};
     Scene scene{};
     CameraController cameraController{};
+    EditorUI editorUI{};
 
     std::unique_ptr<Model> model =
         std::make_unique<Model>("assets/models/sample.obj");
@@ -304,16 +222,10 @@ int main()
     ImGui_ImplOpenGL3_Init(glslVersion);
 
     // ------------------------------------------------------------
-    // 6. UI state
+    // 6. Runtime state
     // ------------------------------------------------------------
 
     bool showDemoWindow = false;
-    bool showStatsWindow = true;
-    bool showModelWindow = true;
-    bool showSceneHierarchyWindow = true;
-    bool showInspectorWindow = true;
-    bool showGizmoWindow = true;
-    bool showEditorVisualsWindow = true;
 
     ImGuizmo::OPERATION currentGizmoOperation = ImGuizmo::TRANSLATE;
     ImGuizmo::MODE currentGizmoMode = ImGuizmo::LOCAL;
@@ -358,227 +270,54 @@ int main()
         ImGuizmo::BeginFrame();
 
         // --------------------------------------------------------
-        // 7-3. Main menu bar
-        // --------------------------------------------------------
+        // 7-3. Draw editor UI
+        // ------------------------------------------------------------
 
-        if (ImGui::BeginMainMenuBar())
-        {
-            if (ImGui::BeginMenu("File"))
-            {
-                if (ImGui::MenuItem("Open"))
-                {
-                    std::cout << "Open clicked\n";
-                }
-
-                if (ImGui::MenuItem("Save"))
-                {
-                    std::cout << "Save clicked\n";
-                }
-
-                if (ImGui::MenuItem("Exit"))
-                {
-                    glfwSetWindowShouldClose(window, GLFW_TRUE);
-                }
-
-                ImGui::EndMenu();
-            }
-
-            if (ImGui::BeginMenu("View"))
-            {
-                ImGui::MenuItem("Model Panel", nullptr, &showModelWindow);
-                ImGui::MenuItem("Scene Hierarchy", nullptr, &showSceneHierarchyWindow);
-                ImGui::MenuItem("Inspector", nullptr, &showInspectorWindow);
-                ImGui::MenuItem("Gizmo", nullptr, &showGizmoWindow);
-                ImGui::MenuItem("Editor Visuals", nullptr, &showEditorVisualsWindow);
-                ImGui::MenuItem("Stats Window", nullptr, &showStatsWindow);
-                ImGui::MenuItem("ImGui Demo", nullptr, &showDemoWindow);
-
-                ImGui::EndMenu();
-            }
-
-            ImGui::EndMainMenuBar();
-        }
-
-        // --------------------------------------------------------
-        // 7-4. Main control panel
-        // --------------------------------------------------------
-
-        ImGui::Begin("openxr_motion_lab");
-
-        ImGui::Text("OpenGL + GLFW + GLAD + ImGui + Assimp + ImGuizmo");
-        ImGui::Separator();
-        ImGui::Text("Editor Camera Controls:");
-        ImGui::BulletText("Hold Right Mouse Button to look around");
-        ImGui::BulletText("WASD to move");
-        ImGui::BulletText("Q / E to move down / up");
-
-        ImGui::Text(
-            "Application average %.3f ms/frame (%.1f FPS)",
-            1000.0f / io.Framerate,
-            io.Framerate
+        EditorViewport editorViewport = editorUI.Draw(
+            window,
+            scene,
+            renderer,
+            model,
+            clearColor,
+            currentGizmoOperation,
+            currentGizmoMode,
+            showDemoWindow
         );
 
-        ImGui::ColorEdit3("Clear Color", clearColor.data());
+        // --------------------------------------------------------
+        // 7-4. Render scene into the left viewport
+        // ------------------------------------------------------------
 
-        if (ImGui::Button("Reset Clear Color"))
-        {
-            clearColor = {0.10f, 0.10f, 0.12f, 1.00f};
-        }
-
-        ImGui::SameLine();
-
-        if (ImGui::Button("Reset Selected Transform"))
-        {
-            if (ModelInstance* selected = scene.GetSelectedModelInstance())
-            {
-                selected->position = glm::vec3(0.0f, 0.0f, 0.0f);
-                selected->rotation = glm::vec3(0.0f, 0.0f, 0.0f);
-                selected->scale = glm::vec3(1.0f, 1.0f, 1.0f);
-            }
-        }
-
-        ImGui::End();
+        renderer.Render(
+            scene,
+            editorViewport.framebufferX,
+            editorViewport.framebufferY,
+            editorViewport.framebufferWidth,
+            editorViewport.framebufferHeight,
+            clearColor
+        );
 
         // --------------------------------------------------------
-        // 7-5. Legacy model and camera panel
-        // --------------------------------------------------------
-
-        if (showModelWindow)
-        {
-            ImGui::Begin("Model", &showModelWindow);
-
-            ImGui::Text("Model path: assets/models/sample.obj");
-            ImGui::Text("Loaded: %s", model && model->IsLoaded() ? "true" : "false");
-
-            ImGui::Separator();
-
-            Camera& sceneCamera = scene.GetCamera();
-
-            glm::vec3 cameraPosition = sceneCamera.GetPosition();
-            glm::vec3 cameraTarget = sceneCamera.GetTarget();
-
-            if (ImGui::DragFloat3("Camera Position", &cameraPosition.x, 0.05f))
-            {
-                sceneCamera.SetPosition(cameraPosition);
-            }
-
-            if (ImGui::DragFloat3("Camera Target", &cameraTarget.x, 0.05f))
-            {
-                sceneCamera.SetTarget(cameraTarget);
-            }
-
-            ImGui::DragFloat("FOV", &sceneCamera.fovDegrees, 1.0f, 10.0f, 120.0f);
-
-            ImGui::Separator();
-
-            glm::vec3& lightDirection = scene.GetLightDirection();
-            ImGui::DragFloat3("Light Direction", &lightDirection.x, 0.01f);
-
-            ImGui::End();
-        }
-
-        // --------------------------------------------------------
-        // 7-6. Scene editor panels
-        // --------------------------------------------------------
-
-        if (showSceneHierarchyWindow)
-        {
-            DrawSceneHierarchy(scene);
-        }
-
-        if (showInspectorWindow)
-        {
-            DrawInspector(scene);
-        }
-
-        if (showGizmoWindow)
-        {
-            DrawGizmoSettings(currentGizmoOperation, currentGizmoMode);
-        }
-
-        // --------------------------------------------------------
-        // 7-7. Stats panel
-        // --------------------------------------------------------
-
-        if (showStatsWindow)
-        {
-            ImGui::Begin("Renderer Stats", &showStatsWindow);
-
-            ImGui::Text("FPS: %.1f", io.Framerate);
-            ImGui::Text("Frame time: %.3f ms", 1000.0f / io.Framerate);
-
-            ImGui::Separator();
-
-            ImGui::Text("Future stats:");
-            ImGui::BulletText("Draw calls");
-            ImGui::BulletText("Triangle count");
-            ImGui::BulletText("OpenXR headset pose");
-            ImGui::BulletText("Controller pose");
-            ImGui::BulletText("IK solver iterations");
-            ImGui::BulletText("Skeleton bone count");
-
-            ImGui::End();
-        }
-
-        if (showDemoWindow)
-        {
-            ImGui::ShowDemoWindow(&showDemoWindow);
-        }
-
-        // --------------------------------------------------------
-        // 7-8. Editor visuals panel
-        // --------------------------------------------------------
-
-        if (showEditorVisualsWindow)
-        {
-            ImGui::Begin("Editor Visuals", &showEditorVisualsWindow);
-
-            EditorPrimitiveSettings& editorSettings = renderer.GetEditorPrimitiveSettings();
-
-            ImGui::Checkbox("Show Grid", &editorSettings.showGrid);
-            ImGui::Checkbox("Infinite Grid", &editorSettings.infiniteGrid);
-            ImGui::DragFloat("Grid Half Size", &editorSettings.gridHalfSize, 1.0f, 1.0f, 500.0f);
-            ImGui::DragFloat("Grid Spacing", &editorSettings.gridSpacing, 0.1f, 0.1f, 10.0f);
-
-            ImGui::Separator();
-
-            ImGui::Checkbox("Show Axis", &editorSettings.showAxis);
-            ImGui::DragFloat("Axis Length", &editorSettings.axisLength, 0.1f, 0.1f, 100.0f);
-            ImGui::DragFloat("Axis Line Width", &editorSettings.axisLineWidth, 0.1f, 1.0f, 10.0f);
-
-            ImGui::End();
-        }
-
-        // --------------------------------------------------------
-        // 7-9. Render scene
-        // --------------------------------------------------------
-
-        int framebufferWidth = 0;
-        int framebufferHeight = 0;
-        glfwGetFramebufferSize(window, &framebufferWidth, &framebufferHeight);
-
-        renderer.Render(scene, framebufferWidth, framebufferHeight, clearColor);
-
-        // --------------------------------------------------------
-        // 7-10. Draw transform gizmo
-        // --------------------------------------------------------
+        // 7-5. Draw transform gizmo over the scene viewport
+        // ------------------------------------------------------------
 
         DrawSelectedModelGuizmo(
             scene,
+            editorViewport,
             currentGizmoOperation,
             currentGizmoMode
         );
 
         // --------------------------------------------------------
-        // 7-11. Render ImGui
-        // --------------------------------------------------------
+        // 7-6. Render ImGui
+        // ------------------------------------------------------------
 
         ImGui::Render();
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 
         // --------------------------------------------------------
-        // 7-12. Present frame
-        // --------------------------------------------------------
+        // 7-7. Present frame
+        // ------------------------------------------------------------
 
         glfwSwapBuffers(window);
     }

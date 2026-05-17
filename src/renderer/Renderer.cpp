@@ -24,12 +24,29 @@ const EditorPrimitiveSettings& Renderer::GetEditorPrimitiveSettings() const
 
 void Renderer::Render(
     const Scene& scene,
-            int framebufferWidth,
-            int framebufferHeight,
-            const std::array<float, 4>& clearColor
-            )
+    int framebufferWidth,
+    int framebufferHeight,
+    const std::array<float, 4>& clearColor
+)
 {
-    glViewport(0, 0, framebufferWidth, framebufferHeight);
+    Render(scene, 0, 0, framebufferWidth, framebufferHeight, clearColor);
+}
+
+void Renderer::Render(
+    const Scene& scene,
+    int viewportX,
+    int viewportY,
+    int viewportWidth,
+    int viewportHeight,
+    const std::array<float, 4>& clearColor
+)
+{
+    if (viewportWidth <= 0 || viewportHeight <= 0)
+    {
+        return;
+    }
+
+    glViewport(viewportX, viewportY, viewportWidth, viewportHeight);
 
     glClearColor(
         clearColor[0],
@@ -40,15 +57,8 @@ void Renderer::Render(
 
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-    float aspectRatio = 1.0f;
-
-
-    if (framebufferHeight > 0)
-    {
-        aspectRatio =
-            static_cast<float>(framebufferWidth) /
-            static_cast<float>(framebufferHeight);
-    }
+    const float aspectRatio =
+        static_cast<float>(viewportWidth) / static_cast<float>(viewportHeight);
 
     const Camera& camera = scene.GetCamera();
 
@@ -71,10 +81,6 @@ void Renderer::Render(
 
         instance.model->Draw(modelShader_);
     }
-
-    // ----------------------------------------
-    // Add editor-only visual helpers here.
-    // ----------------------------------------
 
     editorPrimitiveRenderer_.Clear();
 
@@ -109,8 +115,8 @@ void Renderer::Render(
 
     editorPrimitiveRenderer_.Render(
         scene.GetCamera(),
-        framebufferWidth,
-        framebufferHeight
+        viewportWidth,
+        viewportHeight
     );
 }
 

@@ -24,6 +24,15 @@ public:
         const std::array<float, 4>& clearColor
     );
 
+    void Render(
+        const Scene& scene,
+        int viewportX,
+        int viewportY,
+        int viewportWidth,
+        int viewportHeight,
+        const std::array<float, 4>& clearColor
+    );
+
     EditorPrimitiveSettings& GetEditorPrimitiveSettings();
     const EditorPrimitiveSettings& GetEditorPrimitiveSettings() const;
 
